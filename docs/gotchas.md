@@ -172,3 +172,15 @@ Silent failures found while building these examples, as symptom and cause. Read 
 - **Symptom:** `/ai` with a photo answers "I cannot see images" (or "Não consigo ver ou criar imagens"), often followed by an accurate description of that very photo, or answers a question about its own abilities instead of about the photo.
 - **Cause:** the model follows the `AI_SYSTEM_PROMPT` and the bot's own words about what it cannot do. A sentence such as "you cannot create or show images" made it deny seeing images, and asking "can you see this image?" as the caption is a question about abilities. The photo itself reached Meta AI every time: it read the chat name and the pinned title of a screenshot and kept the photo for a follow-up in the same thread. The same prompt text also showed up in a thread that never carried it, because Meta AI shares its memory between the chats of the paired account (gotcha 22).
 - **Fix:** word the prompt as what the assistant can do: "you can look at a photo sent with /ai as its caption (describe it, read its text, answer about it), but you cannot create or edit images". Ask about the content ("what does it say at the top?"), not about the ability.
+
+## 24. Sound sticker arrives silent, or as a plain sticker
+
+- **Symptom:** `/sound-sticker` is acked without error and the sticker shows, but tapping it plays nothing; or the message does not show at all.
+- **Cause:** any of these. The WebP has no `"sound-sha256"` in its EXIF, or the hash is not the base64 SHA-256 of the clip that was uploaded: the client pairs sticker and sound by it. The stanza went out without `mediatype="sticker"` on its `<enc>`: zapo names the media type only for the envelopes it unwraps, and `audioStickerMessage` is not one of them. The WebP is not an animated one, so it has no `VP8X` chunk to carry the EXIF (`withSoundExif` refuses it). Or the recipient's WhatsApp does not have sound stickers turned on (other projects list the flags `sound_stickers_consumption_enabled` and `sound_stickers_audio_playing_enabled`): there it is a plain, silent sticker.
+- **Fix:** send through `/sound-sticker`, which arms the stanza fix and writes the EXIF; keep the WebP animated and under about 1 MB; test on a device that already plays sound stickers.
+
+## 25. The connection closes with failure_client_too_old (405)
+
+- **Symptom:** `npm start` prints `[connection] closed: failure_client_too_old (code=405)` and reconnects forever; no pairing QR shows.
+- **Cause:** every zapo release ships the WhatsApp Web version it was built against, and the server refuses it a few weeks later. zapo-js 1.10.0 shipped `2.3000.1043028647`.
+- **Fix:** the client is created with `version: resolveWaVersion` (`src/lib/client.ts`), which asks zapo's `fetchLatestWaWebVersion` for the live version on every connect and falls back to the version the library ships, with a warning, when the fetch fails. Updating zapo-js refreshes that fallback.

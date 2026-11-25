@@ -125,6 +125,15 @@ Sent to the group jid inside `groupStatusMessageV2`, with `<meta is_group_status
 | Text status: `extendedTextMessage` with `backgroundArgb`, `textArgb` and `font: 6` | shows on the group's status | listed under the group in Status, text and color kept | test send, not a bot command; stanza `type="text"` |
 | Image status: the 1080x1920 banner with caption and thumbnail (`/group-status`) | shows on the group's status | listed under the group in Status, with caption and thumbnail | stanza `type="media"`, `<enc mediatype="image">` |
 
+## Sound sticker
+
+Sent as `audioStickerMessage` with the WebP carrying `"sound-sha256"` in its EXIF, from a Business account with zapo-js 1.12.1. The stanza is `type="media"` with `<enc mediatype="sticker">` (rewritten: zapo leaves the media type empty for this envelope) and the server ack carried no error. Observed on 2026-11-25.
+
+| Chat | Result | Notes |
+|---|---|---|
+| Private chat, `/sound-sticker` (512x512 WebP of 2 s + Opus clip of 2 s) | the sound plays on the phone and on Web | heard by the recipient on both |
+| Group | not tried | |
+
 ## Groups
 
 | Format | Result | Notes |

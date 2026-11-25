@@ -39,6 +39,7 @@
 - [Configuration](#configuration)
 - [Meta-Hosted Banner](#meta-hosted-banner)
 - [Group Status](#group-status)
+- [Sound Sticker](#sound-sticker)
 - [Meta AI](#meta-ai)
 - [Project Structure](#project-structure)
 - [Known Limitations](#known-limitations)
@@ -65,6 +66,7 @@ Every example here was checked on an Android phone and on WhatsApp Web. What ren
 - **Poll menu** -- the examples as a poll: each vote is decrypted and runs the example it picks, and the poll stays in the chat as a menu
 - **Meta AI** -- `/ai <question>` relays the question to Meta AI through the paired account; a "Thinking…" message is edited into the answer, with the AI label in private chats; a photo with `/ai` as its caption is sent along
 - **Group status** -- the repo banner posted as a status of a group (`groupStatusMessageV2`), from the bot or the CLI
+- **Sound sticker** -- an animated sticker with a sound inside it (`audioStickerMessage`): it plays when tapped, from the bot or the CLI
 - **Test bot** -- `/commands` and a list menu, access limited to allowed numbers and groups
 - **Send CLI** -- one example to one chat, no bot needed
 
@@ -126,6 +128,7 @@ A vote on a `/poll` follows the same rules as a command: the voter must be allow
 | `/catalog-link` | the catalog share the WhatsApp app sends (`wa.me/c` link preview) | yes |
 | `/catalog-message [product]` | interactive `catalog_message`: one button that opens the catalog | yes |
 | `/group-status <group-jid>` | the portrait banner posted as a status of that group, which must be in `ALLOWED_GROUPS` (see [Group Status](#group-status)) | no |
+| `/sound-sticker` | an animated sticker that plays a four-note sound when tapped, sent as an `audioStickerMessage` (see [Sound Sticker](#sound-sticker)) | no |
 | `/groups` | the account's groups and their ids (only in your own chat) | no |
 
 The bot also **reacts to carts**: when an allowed contact sends a cart from your catalog, it answers with the two order cards a seller sends (accept and decline), quoting the cart. Button and form answers are echoed in the chat (quoting the answer) and written to `logs/bot.log`.
@@ -137,6 +140,7 @@ npm run send -- <command> <phone-digits | group-jid> [args...] [--label "text"]
 npm run send -- carousel 5511999999999
 npm run send -- catalog 120363000000000000@g.us mixed
 npm run send -- group-status 120363000000000000@g.us
+npm run send -- sound-sticker 5511999999999
 ```
 
 `--label` sends a plain text first, handy to number a batch of manual tests. `group-status` needs a group jid ending in `@g.us`.
@@ -199,6 +203,46 @@ Where it does not show:
 - WhatsApp Web hides group statuses of archived or locked chats, and of groups it does not trust: you are not the owner, and neither the owner, whoever added you, nor any admin is in your contacts.
 - A phone where WhatsApp has not turned group statuses on shows "Someone shared a group status. Update to the latest version of WhatsApp" in the group chat instead (read in the decompiled Android app, not observed).
 
+### Sound Sticker
+
+`/sound-sticker` sends an animated sticker that plays a short sound when the recipient taps it: a 512x512 WebP of 2 seconds and a four-note Opus clip of 2 seconds, both in [assets/](assets/). Ask from any chat the bot answers, or without the bot: `npm run send -- sound-sticker 5511999999999`.
+
+The sound is a second upload that travels inside the sticker. On the wire:
+
+```ts
+{
+    messageContextInfo: { messageSecret }, // 32 random bytes, on the outer message only
+    audioStickerMessage: {
+        message: {
+            stickerMessage: {
+                ...upload, mimetype: 'image/webp', width: 512, height: 512, isAnimated: true, stickerSentTs,
+                audioMessage: { ...upload, mimetype: 'audio/ogg; codecs=opus', seconds: 2 }
+            }
+        }
+    }
+}
+```
+
+Three things make a client play it, and zapo does not do the first two for you:
+
+- The WebP carries the SHA-256 of the sound, in base64, as `"sound-sha256"` in an EXIF chunk: the client pairs sticker and sound by that hash. `withSoundExif` in [src/lib/sound-sticker.ts](src/lib/sound-sticker.ts) writes it, and the file must be an animated (VP8X) WebP.
+- zapo 1.12 has the proto fields (`audioStickerMessage`, field 134, and `StickerMessage.audioMessage`, field 26; zapo 1.10 does not) but names the media type only for the envelopes it unwraps, so the `<enc>` goes out with no `mediatype`. The bot arms the message id and the stanza is rewritten to `mediatype="sticker"` on its way out, on every attempt zapo makes, the same seam as the form fix.
+- Both files are uploaded again on every send ([gotcha 3](docs/gotchas.md)).
+
+The server refuses a WebP over about 1 MB (HTTP 413), WhatsApp Web does not play a sound over 1,000,000 bytes, and the tools that make sound stickers cap the sound at 10 seconds (taken from other projects' notes, not tried here). The recipient needs a WhatsApp with sound stickers turned on; otherwise the message is a plain, silent sticker, and the sound does not play with the phone on silent. Observed on 2026-11-25 on a phone and on WhatsApp Web, in a private chat ([docs/delivery-matrix.md](docs/delivery-matrix.md#sound-sticker)); a group was not tried, and what makes it arrive silent is entry 24 in [docs/gotchas.md](docs/gotchas.md).
+
+The assets are synthetic, made with ffmpeg (any bold TTF works for the text):
+
+```bash
+ffmpeg -f lavfi -i "gradients=s=512x512:d=2:r=12:c0=0x25D366:c1=0x075E54:speed=0.06" \
+  -vf "drawtext=fontfile=/path/to/bold.ttf:text='ZAPO':fontsize=130:fontcolor=white:x=(w-text_w)/2:y=(h-text_h)/2" \
+  -c:v libwebp_anim -lossless 0 -q:v 55 -loop 0 -an assets/sound-sticker.webp
+ffmpeg -f lavfi -i sine=f=523.25:d=0.5 -f lavfi -i sine=f=659.25:d=0.5 \
+  -f lavfi -i sine=f=783.99:d=0.5 -f lavfi -i sine=f=1046.5:d=0.5 \
+  -filter_complex "[0][1][2][3]concat=n=4:v=0:a=1,afade=t=out:st=1.8:d=0.2,volume=0.5" \
+  -ac 1 -ar 48000 -c:a libopus -b:a 32k assets/sound-sticker.ogg
+```
+
 ### Meta AI
 
 `/ai <question>` sends the question to Meta AI from the paired account (zapo's `client.bot`) and posts the answer in the chat that asked.
@@ -239,7 +283,9 @@ Where it does not show:
 | [src/examples/order.ts](src/examples/order.ts) | `review_and_pay` order cards |
 | [src/examples/pix.ts](src/examples/pix.ts) | `payment_info` PIX key card and `review_and_pay` PIX charge |
 | [src/examples/group-status.ts](src/examples/group-status.ts) | `groupStatusMessageV2` with the `<meta is_group_status>` node (`/group-status`) |
-| [assets/](assets/) | the banner and thumbnail `/group-status` posts |
+| [src/examples/sound-sticker.ts](src/examples/sound-sticker.ts) | the `audioStickerMessage` envelope with the sound inside the sticker (`/sound-sticker`) |
+| [src/lib/sound-sticker.ts](src/lib/sound-sticker.ts) | the EXIF that pairs a WebP with its sound, and the stanza fix that names the media type |
+| [assets/](assets/) | the banner and thumbnail `/group-status` posts, and the sticker and sound `/sound-sticker` sends |
 | [src/examples/menu.ts](src/examples/menu.ts) | classic `listMessage` that also renders on WhatsApp Web, and the same menu as a poll (`/poll`) |
 | [src/lib/meta-ai.ts](src/lib/meta-ai.ts) | `client.bot.sendPrompt` and the streamed answer: one question at a time for the whole bot, threads per chat, the system prompt, chunks matched by prompt id, dropping the stale session with Meta AI (`/ai`) |
 | [src/lib/meta-ai-render.ts](src/lib/meta-ai-render.ts) | Meta AI's rich answer (text, table, code) as WhatsApp text |
@@ -257,6 +303,7 @@ Where it does not show:
 - Catalog examples need products already shared from the app (no catalog API yet).
 - When a recipient's device asks for a message again (retry receipt), zapo rebuilds it without any `<biz>` node: that copy loses the list menu's `<list>` node and the Meta-hosted stamp. It also loses the group status `<meta>` node, though it keeps the wrapper, which is what receivers read (read in WhatsApp Web's code, not observed).
 - The bot recognizes a `/poll` only while it keeps running (it remembers in memory the ids of what it sent): after a restart, an old poll stays in the chat and its votes do nothing.
+- A sound sticker plays only on a WhatsApp with the feature turned on (an account flag); anywhere else it is a silent sticker. It was tried in a private chat only.
 - `/ai` conversations and the queue of questions live in memory: after a restart the conversations start over, and a question that was in flight or waiting in the queue keeps its "Thinking…" message forever.
 - `/ai` has no wall between chats on the Meta AI side: what one chat told it can come back in another (see **Memory is shared** under [Meta AI](#meta-ai)).
 - `/ai` shows no images: Meta AI's image generation never delivered a picture in the tests, so an answer made only of an image is reported as something the bot cannot show. It reads photos, it does not draw them.
