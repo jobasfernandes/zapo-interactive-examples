@@ -8,7 +8,16 @@ import {
     type WaSqliteConnection,
     type WaSqliteStoreResult
 } from '@zapo-js/store-sqlite'
-import { ConsoleLogger, createStore, delay, toUserJid, WaClient, type WaStore } from 'zapo-js'
+import {
+    ConsoleLogger,
+    createStore,
+    delay,
+    fetchLatestWaWebVersion,
+    toUserJid,
+    WA_VERSION,
+    WaClient,
+    type WaStore
+} from 'zapo-js'
 
 import { installHostedPrivacyMode } from './biz-privacy.js'
 import type { Config } from './config.js'
@@ -27,6 +36,20 @@ export type Runtime = {
     connection: WaSqliteConnection
     sessionId: string
     armNativeFlow: (messageId: string, attrs: Record<string, string>) => void
+}
+
+/**
+ * The version the library ships goes stale between releases and the server then closes the socket with
+ * `failure_client_too_old` (405). The client calls this on every connect, so reconnects pick up the live one.
+ */
+export async function resolveWaVersion(): Promise<string> {
+    try {
+        return (await fetchLatestWaWebVersion()).version
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        console.warn(`[connection] could not fetch the latest WhatsApp Web version (${reason}); using ${WA_VERSION}`)
+        return WA_VERSION
+    }
 }
 
 export async function createRuntime(config: Config): Promise<Runtime> {
@@ -50,7 +73,10 @@ export async function createRuntime(config: Config): Promise<Runtime> {
             contacts: 'sqlite'
         }
     })
-    const client = new WaClient({ store, sessionId: config.sessionId }, new ConsoleLogger(config.logLevel))
+    const client = new WaClient(
+        { store, sessionId: config.sessionId, version: resolveWaVersion },
+        new ConsoleLogger(config.logLevel)
+    )
     const armNativeFlow = installNativeFlowRewrite(client)
     if (config.metaHostedBanner) installHostedPrivacyMode(client)
     return { client, store, sqlite, connection, sessionId: config.sessionId, armNativeFlow }

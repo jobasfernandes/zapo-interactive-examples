@@ -3,12 +3,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fetchLatestWaWebVersion, WA_VERSION, WaClient } from 'zapo-js'
 
 import { installHostedPrivacyMode } from '../src/lib/biz-privacy.js'
-import { connectAndWait, createRuntime, type Runtime } from '../src/lib/client.js'
+import { connectAndWait, createRuntime, resolveWaVersion, type Runtime } from '../src/lib/client.js'
 import { parseConfig } from '../src/lib/config.js'
 
 vi.mock('../src/lib/biz-privacy.js', () => ({ installHostedPrivacyMode: vi.fn() }))
+vi.mock('zapo-js', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('zapo-js')>()
+    // A spy that still builds the real client, to read the options it was given.
+    return { ...actual, fetchLatestWaWebVersion: vi.fn(), WaClient: vi.fn(function (...args: ConstructorParameters<typeof actual.WaClient>) { return new actual.WaClient(...args) }) }
+})
 
 type Handler = (event: Record<string, unknown>) => void
 
@@ -64,6 +70,23 @@ describe('connectAndWait', () => {
     })
 })
 
+describe('resolveWaVersion', () => {
+    it('uses the version WhatsApp Web serves right now', async () => {
+        vi.mocked(fetchLatestWaWebVersion).mockResolvedValueOnce({ version: '2.3000.1', parts: [2, 3000, 1] })
+
+        expect(await resolveWaVersion()).toBe('2.3000.1')
+    })
+
+    it('falls back to the version the library ships when the fetch fails', async () => {
+        vi.mocked(fetchLatestWaWebVersion).mockRejectedValueOnce(new Error('offline'))
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+        expect(await resolveWaVersion()).toBe(WA_VERSION)
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('offline'))
+        warn.mockRestore()
+    })
+})
+
 describe('createRuntime', () => {
     async function createAndClose(env: Record<string, string>): Promise<void> {
         const dir = mkdtempSync(join(tmpdir(), 'zapo-examples-'))
@@ -82,5 +105,13 @@ describe('createRuntime', () => {
 
         await createAndClose({ META_HOSTED_BANNER: 'true' })
         expect(installHostedPrivacyMode).toHaveBeenCalledTimes(1)
+    })
+
+    // A version fetched once at startup would go stale in a bot that runs for weeks: the client must call the resolver on every connect.
+    it('hands the client the version resolver, not a version fixed at startup', async () => {
+        await createAndClose({})
+
+        const options = vi.mocked(WaClient).mock.calls.at(-1)?.[0]
+        expect(options?.version).toBe(resolveWaVersion)
     })
 })
