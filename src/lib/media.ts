@@ -2,7 +2,8 @@ import type { proto, WaClient } from 'zapo-js'
 
 type UploadResult = Awaited<ReturnType<WaClient['message']['upload']>>
 
-function toImageMessage(media: UploadResult, mimetype: string): proto.Message.IImageMessage {
+/** The fields every media message copies from an upload. */
+function mediaFields(media: UploadResult, mimetype: string) {
     return {
         url: media.url,
         directPath: media.directPath,
@@ -16,7 +17,15 @@ function toImageMessage(media: UploadResult, mimetype: string): proto.Message.II
 }
 
 export async function uploadImage(client: WaClient, bytes: Uint8Array, mimetype: string): Promise<proto.Message.IImageMessage> {
-    return toImageMessage(await client.message.upload(bytes, { type: 'image', mimetype }), mimetype)
+    return mediaFields(await client.message.upload(bytes, { type: 'image', mimetype }), mimetype)
+}
+
+export async function uploadSticker(client: WaClient, bytes: Uint8Array): Promise<proto.Message.IStickerMessage> {
+    return mediaFields(await client.message.upload(bytes, { type: 'sticker', mimetype: 'image/webp' }), 'image/webp')
+}
+
+export async function uploadAudio(client: WaClient, bytes: Uint8Array, mimetype: string): Promise<proto.Message.IAudioMessage> {
+    return mediaFields(await client.message.upload(bytes, { type: 'audio', mimetype }), mimetype)
 }
 
 export async function uploadImageFromUrl(client: WaClient, url: string): Promise<proto.Message.IImageMessage> {
@@ -36,6 +45,6 @@ export async function reuploadImage(
 ): Promise<proto.Message.IImageMessage> {
     const mimetype = image.mimetype ?? 'image/jpeg'
     const bytes = await client.message.downloadBytes({ imageMessage: image })
-    const fresh = toImageMessage(await client.message.upload(bytes, { type: 'image', mimetype }), mimetype)
+    const fresh = mediaFields(await client.message.upload(bytes, { type: 'image', mimetype }), mimetype)
     return { ...fresh, width: image.width ?? undefined, height: image.height ?? undefined }
 }

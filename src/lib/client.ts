@@ -22,6 +22,7 @@ import {
 import { installHostedPrivacyMode } from './biz-privacy.js'
 import type { Config } from './config.js'
 import { installNativeFlowRewrite } from './native-flow-name.js'
+import { installSoundStickerStanza } from './sound-sticker.js'
 
 const require = createRequire(import.meta.url)
 const qrcode = require('qrcode-terminal') as { generate: (text: string, opts: { small: boolean }) => void }
@@ -36,6 +37,8 @@ export type Runtime = {
     connection: WaSqliteConnection
     sessionId: string
     armNativeFlow: (messageId: string, attrs: Record<string, string>) => void
+    /** Names the media type of the message with this id, which zapo leaves empty for a sound sticker; the returned function disarms it. See lib/sound-sticker.ts. */
+    armSoundSticker: (messageId: string) => () => void
 }
 
 /**
@@ -78,8 +81,9 @@ export async function createRuntime(config: Config): Promise<Runtime> {
         new ConsoleLogger(config.logLevel)
     )
     const armNativeFlow = installNativeFlowRewrite(client)
+    const armSoundSticker = installSoundStickerStanza(client)
     if (config.metaHostedBanner) installHostedPrivacyMode(client)
-    return { client, store, sqlite, connection, sessionId: config.sessionId, armNativeFlow }
+    return { client, store, sqlite, connection, sessionId: config.sessionId, armNativeFlow, armSoundSticker }
 }
 
 /** Connects (showing the pairing QR when needed) and resolves on the first open connection. */

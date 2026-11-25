@@ -16,7 +16,7 @@ import type { WaClient } from 'zapo-js'
 
 export type StanzaNode = { tag: string; attrs: Readonly<Record<string, string>>; content?: unknown }
 
-type MessageClientInternals = { query: (node: StanzaNode, timeoutMs: number) => Promise<StanzaNode> }
+export type MessageClientInternals = { query: (node: StanzaNode, timeoutMs: number) => Promise<StanzaNode> }
 
 const WRAPPER_TAGS = new Set(['message', 'biz', 'interactive'])
 

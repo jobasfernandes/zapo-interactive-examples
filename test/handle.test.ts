@@ -7,6 +7,7 @@ import { AI_USAGE, chatContext, decide, DESCRIBE_IMAGE_QUESTION, decideVote, GRO
 import { groupStatusExample } from '../src/examples/group-status.js'
 import { COMMANDS, EXAMPLES, findExample } from '../src/examples/index.js'
 import { buildMenu, buildPollMenu, HELP_TEXT } from '../src/examples/menu.js'
+import { soundStickerExample } from '../src/examples/sound-sticker.js'
 import type { Example } from '../src/examples/types.js'
 import { isAllowed, type ChatContext } from '../src/lib/access.js'
 import { parseCommand } from '../src/lib/commands.js'
@@ -447,6 +448,12 @@ describe('buildMenu', () => {
         expect(COMMANDS).toContain(groupStatusExample)
         expect(findExample('group-status')).toBe(groupStatusExample)
     })
+
+    it('leaves /sound-sticker out of the menu, which is at the 10-row cap, but the CLI finds it', () => {
+        expect(EXAMPLES.map((example) => example.command)).not.toContain('sound-sticker')
+        expect(COMMANDS).toContain(soundStickerExample)
+        expect(findExample('sound-sticker')).toBe(soundStickerExample)
+    })
 })
 
 describe('buildPollMenu', () => {
@@ -488,5 +495,9 @@ describe('HELP_TEXT', () => {
 
     it('documents /poll', () => {
         expect(HELP_TEXT(EXAMPLES)).toContain('/poll')
+    })
+
+    it('documents /sound-sticker', () => {
+        expect(HELP_TEXT(EXAMPLES)).toContain('/sound-sticker')
     })
 })
