@@ -134,6 +134,18 @@ Sent as `audioStickerMessage` with the WebP carrying `"sound-sha256"` in its EXI
 | Private chat, `/sound-sticker` (512x512 WebP of 2 s + Opus clip of 2 s) | the sound plays on the phone and on Web | heard by the recipient on both |
 | Group | not tried | |
 
+## Scheduled message
+
+| Format | Phone | Web | Notes |
+|---|---|---|---|
+| Text in `conditionalRevealMessage` + `<meta type="scheduled_message">`, private chat | shows at the time asked | not checked | observed 2026-12-03, scheduled by the CLI, which disconnects right after |
+| Same, group of two (`/schedule`) | shows at the time asked | not checked | observed 2026-12-03, from 61 to 660 s ahead; the server posted it 0 to 1 s after the time |
+| Same, large group (over 400 members) | shows at the time asked | not checked | observed 2026-12-03, scheduled by the CLI |
+| Photo or video, `mediatype` on every `<enc>`, group of two (`/schedule` as its caption) | shows and opens at the time asked | not checked | observed 2026-12-03 |
+| Voice note or PDF, `mediatype` on every `<enc>`, group of two | nothing shows | not checked | observed 2026-12-03: delivered and marked read; WhatsApp Web only offers photo and video |
+| Photo, video, voice note or PDF without `mediatype` | nothing arrives | n/a | the server acks it and later reports `SUCCESS`; no delivery receipt at all |
+| 60 s ahead or less | n/a | n/a | the server nacks the send with error 400 |
+
 ## Groups
 
 | Format | Result | Notes |

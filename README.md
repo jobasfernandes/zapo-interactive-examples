@@ -5,7 +5,7 @@
 <h1 align="center">zapo-interactive-examples</h1>
 
 <p align="center">
-  <strong>Real, tested WhatsApp interactive messages with zapo-js: buttons, carousels, A2UI forms, webview, catalog products, catalog messages and order replies, plus a test bot that sends any of them to your phone.</strong>
+  <strong>Real, tested WhatsApp interactive messages with zapo-js: buttons, carousels, A2UI forms, webview, catalog products, catalog messages, order replies and scheduled messages, plus a test bot that sends any of them to your phone.</strong>
 </p>
 
 <p align="center">
@@ -40,6 +40,7 @@
 - [Meta-Hosted Banner](#meta-hosted-banner)
 - [Group Status](#group-status)
 - [Sound Sticker](#sound-sticker)
+- [Scheduled Message](#scheduled-message)
 - [Meta AI](#meta-ai)
 - [Project Structure](#project-structure)
 - [Known Limitations](#known-limitations)
@@ -67,6 +68,7 @@ Every example here was checked on an Android phone and on WhatsApp Web. What ren
 - **Meta AI** -- `/ai <question>` relays the question to Meta AI through the paired account; a "Thinking…" message is edited into the answer, with the AI label in private chats; a photo with `/ai` as its caption is sent along
 - **Group status** -- the repo banner posted as a status of a group (`groupStatusMessageV2`), from the bot or the CLI
 - **Sound sticker** -- an animated sticker with a sound inside it (`audioStickerMessage`): it plays when tapped, from the bot or the CLI
+- **Scheduled message** -- `/schedule <when> <text>`, also as the caption of a photo or video: WhatsApp's own scheduled message; the server shows it at the date and time given, with the bot online or not
 - **Test bot** -- `/commands` and a list menu, access limited to allowed numbers and groups
 - **Send CLI** -- one example to one chat, no bot needed
 
@@ -129,6 +131,7 @@ A vote on a `/poll` follows the same rules as a command: the voter must be allow
 | `/catalog-message [product]` | interactive `catalog_message`: one button that opens the catalog | yes |
 | `/group-status <group-jid>` | the portrait banner posted as a status of that group, which must be in `ALLOWED_GROUPS` (see [Group Status](#group-status)) | no |
 | `/sound-sticker` | an animated sticker that plays a four-note sound when tapped, sent as an `audioStickerMessage` (see [Sound Sticker](#sound-sticker)) | no |
+| `/schedule <when> <text>` | the text (or the photo or video it captions), shown by WhatsApp in this chat at that date and time (see [Scheduled Message](#scheduled-message)) | no |
 | `/groups` | the account's groups and their ids (only in your own chat) | no |
 
 The bot also **reacts to carts**: when an allowed contact sends a cart from your catalog, it answers with the two order cards a seller sends (accept and decline), quoting the cart. Button and form answers are echoed in the chat (quoting the answer) and written to `logs/bot.log`.
@@ -141,6 +144,7 @@ npm run send -- carousel 5511999999999
 npm run send -- catalog 120363000000000000@g.us mixed
 npm run send -- group-status 120363000000000000@g.us
 npm run send -- sound-sticker 5511999999999
+npm run send -- schedule 5511999999999 25/12 09:00 Merry Christmas
 ```
 
 `--label` sends a plain text first, handy to number a batch of manual tests. `group-status` needs a group jid ending in `@g.us`.
@@ -243,6 +247,33 @@ ffmpeg -f lavfi -i sine=f=523.25:d=0.5 -f lavfi -i sine=f=659.25:d=0.5 \
   -ac 1 -ar 48000 -c:a libopus -b:a 32k assets/sound-sticker.ogg
 ```
 
+### Scheduled Message
+
+`/schedule <when> <text>` uses WhatsApp's own scheduled message: the bot hands it to the server right away, and WhatsApp shows it in the chat at the date and time asked, whether the bot is online or not. Send a photo or a video with `/schedule <when>` as its caption to schedule that media instead: the text after `<when>` becomes its new caption and may be left out.
+
+| `<when>` | Means |
+|---|---|
+| `1m`, `90s`, `2m`, `1h30m`, `2d` | that long from now |
+| `18:30` | today at 18:30, or tomorrow if that already passed |
+| `25/12 09:00` | that day; a date that already passed means next year |
+
+```bash
+# in a chat
+/schedule 2m The meeting starts now
+# as the caption of a photo or video
+/schedule 18:30 Tonight's flyer
+# without the bot (text only)
+npm run send -- schedule 120363000000000000@g.us 25/12 09:00 Merry Christmas
+```
+
+- **The window.** From 1 minute to 14 days ahead. The server took a message 61 seconds ahead and refused one 60 seconds ahead (ack `error=400`), measured on 2026-12-03, so a delay of exactly 60 seconds is sent as 61. WhatsApp's own apps only offer 10 minutes or more, and the limit can change at any time. A large group takes longer to encrypt, so leave a margin there. WhatsApp Web's code also limits a chat to 30 pending messages (error 419, not tried).
+- **Photo and video only.** The bot downloads the file and uploads it again, and a delay counts from the end of that upload. A view once photo or video is refused, and so is a GIF, which was not tried. A voice note and a PDF were: they are delivered, but nothing shows.
+- **Time zone.** Dates and times are read in the time zone of the machine that runs the bot or the CLI.
+- **Typed in a chat, the content is already visible.** Everyone there reads the `/schedule` command, and sees the photo or video that carries it. To keep a text unread until its time, schedule it with the CLI.
+- **On the wire.** The chat receives a `conditionalRevealMessage` as soon as you schedule: the real message sealed with AES-256-GCM, which shows nothing yet. The key goes only to the server, in a `<meta type="scheduled_message" st="<unix seconds>"><key rkid="...">` child of the stanza, and the server hands it out at the time. zapo has no API for it: see [src/lib/scheduled-message.ts](src/lib/scheduled-message.ts).
+- **Media needs one more thing.** The stanza of a photo or video is `type="media"` and every `<enc>` has to name its `mediatype`. zapo cannot see inside the sealed message and leaves it out, so [src/lib/enc-mediatype.ts](src/lib/enc-mediatype.ts) adds it. Without it the server acks the message, reports success at its time, and delivers it to nobody.
+- **Did it go?** At the time, the sender gets a `mex_notification` named `NotificationScheduledMessagePost` with `status: "SUCCESS"` (or an `error_code`); one that was offline gets it when it connects again. It says the server released the message, not that anyone got it: delivery receipts come in as soon as you schedule. See entry 26 in [docs/gotchas.md](docs/gotchas.md).
+
 ### Meta AI
 
 `/ai <question>` sends the question to Meta AI from the paired account (zapo's `client.bot`) and posts the answer in the chat that asked.
@@ -284,7 +315,12 @@ ffmpeg -f lavfi -i sine=f=523.25:d=0.5 -f lavfi -i sine=f=659.25:d=0.5 \
 | [src/examples/pix.ts](src/examples/pix.ts) | `payment_info` PIX key card and `review_and_pay` PIX charge |
 | [src/examples/group-status.ts](src/examples/group-status.ts) | `groupStatusMessageV2` with the `<meta is_group_status>` node (`/group-status`) |
 | [src/examples/sound-sticker.ts](src/examples/sound-sticker.ts) | the `audioStickerMessage` envelope with the sound inside the sticker (`/sound-sticker`) |
-| [src/lib/sound-sticker.ts](src/lib/sound-sticker.ts) | the EXIF that pairs a WebP with its sound, and the stanza fix that names the media type |
+| [src/lib/sound-sticker.ts](src/lib/sound-sticker.ts) | the EXIF that pairs a WebP with its sound |
+| [src/lib/enc-mediatype.ts](src/lib/enc-mediatype.ts) | the stanza fix that names a media type zapo leaves empty (sound sticker, scheduled photo and video) |
+| [src/examples/schedule.ts](src/examples/schedule.ts) | sending a scheduled message and the replies of `/schedule` |
+| [src/lib/scheduled-message.ts](src/lib/scheduled-message.ts) | the sealed `conditionalRevealMessage` and the `<meta type="scheduled_message">` node that hands the server the key |
+| [src/lib/schedule-time.ts](src/lib/schedule-time.ts) | reads `<when>` and holds the time window |
+| [src/lib/scheduled-media.ts](src/lib/scheduled-media.ts) | reads the photo or video that carries `/schedule` and uploads it again |
 | [assets/](assets/) | the banner and thumbnail `/group-status` posts, and the sticker and sound `/sound-sticker` sends |
 | [src/examples/menu.ts](src/examples/menu.ts) | classic `listMessage` that also renders on WhatsApp Web, and the same menu as a poll (`/poll`) |
 | [src/lib/meta-ai.ts](src/lib/meta-ai.ts) | `client.bot.sendPrompt` and the streamed answer: one question at a time for the whole bot, threads per chat, the system prompt, chunks matched by prompt id, dropping the stale session with Meta AI (`/ai`) |
@@ -297,6 +333,9 @@ ffmpeg -f lavfi -i sine=f=523.25:d=0.5 -f lavfi -i sine=f=659.25:d=0.5 \
 
 ### Known Limitations
 
+- `/schedule` cannot cancel or list what is pending. A photo or video goes only through the bot (the CLI sends text); voice notes and documents do not show when scheduled, and a GIF is refused until someone tries it.
+- A scheduled text was checked on the phone in a private chat, a group of two and a large group, and a photo and a video in a group of two; not on WhatsApp Web or iPhone, and not in a chat with disappearing messages (the sealed message goes without that setting).
+- A recipient's device that asks for a scheduled message again gets zapo's retry copy, which names a text `media` instead of `text` and carries no `mediatype` for a photo or video (read in zapo's code, not observed).
 - The A2UI form opens on Android only because the bot renames the stanza's `<native_flow>` to `form_message`; zapo sends `mixed` for every native flow ([vinikjkkj/zapo#317](https://github.com/vinikjkkj/zapo/issues/317)). The same applies to `catalog_message`.
 - A form answered on the phone shows as "Use your phone" on that person's WhatsApp Web: Android always answers with `version: 3`, which Web rejects. The bot receives both answers fine.
 - The buyer's cart only carries the item count and the total, so the order cards list your catalog products cycled up to that count: an approximation until the real order details can be fetched.

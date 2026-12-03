@@ -19,6 +19,8 @@ Silent failures found while building these examples, as symptom and cause. Read 
 | `forgetBotSession`, the Meta AI session | 21 |
 | `AI_SYSTEM_PROMPT`, who may use `/ai` | 22, 23 |
 | `src/lib/incoming-image.ts`, `/ai` with a photo | 23 |
+| `src/lib/scheduled-message.ts`, `src/lib/scheduled-media.ts`, `/schedule` | 26 |
+| `src/lib/enc-mediatype.ts` | 24, 26 |
 
 ## 1. A2UI form shows "not supported" on Android
 
@@ -184,3 +186,9 @@ Silent failures found while building these examples, as symptom and cause. Read 
 - **Symptom:** `npm start` prints `[connection] closed: failure_client_too_old (code=405)` and reconnects forever; no pairing QR shows.
 - **Cause:** every zapo release ships the WhatsApp Web version it was built against, and the server refuses it a few weeks later. zapo-js 1.10.0 shipped `2.3000.1043028647`.
 - **Fix:** the client is created with `version: resolveWaVersion` (`src/lib/client.ts`), which asks zapo's `fetchLatestWaWebVersion` for the live version on every connect and falls back to the version the library ships, with a warning, when the fetch fails. Updating zapo-js refreshes that fallback.
+
+## 26. A scheduled message is refused, never arrives, or a gateway shows only "unknown"
+
+- **Symptom:** the send fails with `negative publish ack ... error=400`; or a scheduled photo or video is acked, reported `SUCCESS` at its time and shows on no device; or a client built on a WhatsApp library receives an `unknown` message when it is scheduled and nothing at its time.
+- **Cause:** the server takes a scheduled message only more than 60 s ahead of its own clock (60 s refused, 61 s taken, 2026-12-03), although WhatsApp's apps offer 10 minutes or more. A stanza with `type="media"` and no `mediatype` on its `<enc>` is accepted and delivered to nobody: zapo resolves the media type from the message it sends, and that is the sealed envelope. What the chat receives when you schedule is a `conditionalRevealMessage`, which cannot be read yet; at the time the server hands the key to each device in a `mex` notification (`NotificationScheduledMessageReveal`) that zapo passes through as `mex_notification` without opening anything.
+- **Fix:** leave a margin over 60 s (more for a large group, which takes longer to encrypt). For a photo or video, arm `armMediatype` (`src/lib/enc-mediatype.ts`) with the type of the message before it is sealed. A text has the opposite problem: zapo would send it as `type="media"`, so `src/lib/scheduled-message.ts` forces `type="text"`, what WhatsApp Web uses. WhatsApp Web also puts `decrypt-fail="hide"` on the `enc` node, which zapo takes no option for; delivery worked without it. A voice note and a PDF are delivered but never show, so only photo and video are taken. `NotificationScheduledMessagePost` with `status: "SUCCESS"` says the server released the message, not that it arrived: look for the delivery receipts that come in when you schedule.
