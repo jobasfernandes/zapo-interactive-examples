@@ -20,6 +20,12 @@ export async function uploadImage(client: WaClient, bytes: Uint8Array, mimetype:
     return mediaFields(await client.message.upload(bytes, { type: 'image', mimetype }), mimetype)
 }
 
+/** The sidecar lets the video play while it downloads. */
+export async function uploadVideo(client: WaClient, bytes: Uint8Array, mimetype: string): Promise<proto.Message.IVideoMessage> {
+    const media = await client.message.upload(bytes, { type: 'video', mimetype })
+    return { ...mediaFields(media, mimetype), streamingSidecar: media.streamingSidecar }
+}
+
 export async function uploadSticker(client: WaClient, bytes: Uint8Array): Promise<proto.Message.IStickerMessage> {
     return mediaFields(await client.message.upload(bytes, { type: 'sticker', mimetype: 'image/webp' }), 'image/webp')
 }

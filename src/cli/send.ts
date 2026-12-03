@@ -3,6 +3,7 @@
  *   npm run send -- <command> <phone-digits | group-jid> [args...] [--label "text"]
  * `--label` first sends that plain text, handy to number a batch of test sends.
  * `group-status` posts to a group, so its target is a group jid ending in `@g.us`.
+ * `schedule` takes when and text as its args: `schedule <target> 25/12 09:00 Merry Christmas`.
  */
 import { delay, parsePhoneJid } from 'zapo-js'
 

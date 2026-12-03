@@ -6,7 +6,7 @@ import { groupStatusExample } from '../examples/group-status.js'
 import { EXAMPLES, findExample } from '../examples/index.js'
 import type { Example } from '../examples/types.js'
 import { isAllowed, shouldHandle, type ChatContext } from '../lib/access.js'
-import { extractImageCaption, extractSelection, extractText, parseCommand, unwrap, type ParsedCommand } from '../lib/commands.js'
+import { extractImageCaption, extractSelection, extractText, extractVideoCaption, parseCommand, unwrap, type ParsedCommand } from '../lib/commands.js'
 import { parseGroupList, type Config } from '../lib/config.js'
 
 export type Action =
@@ -25,6 +25,8 @@ export type Action =
     | { kind: 'order'; order: proto.Message.IOrderMessage }
     /** A button or form answer; `echo` says whether the bot answers it in the chat or only logs it. */
     | { kind: 'response'; name: string; paramsJson: string; echo: boolean }
+    /** `/schedule`: the raw text after the name, line breaks kept, read as `<when> <text>` when it runs. `withMedia`: the command is the caption of a photo or video, which is what gets scheduled. */
+    | { kind: 'schedule'; input: string; withMedia: boolean }
     /** Post the group status to `groupJid`, an allowed group, then confirm in the chat that asked. */
     | { kind: 'group-status'; groupJid: string }
     | { kind: 'reply'; text: string }
@@ -83,13 +85,15 @@ export function groupStatusFailureReply(groupJid: string, error: unknown): strin
     return `Could not post the group status to ${groupJid}: ${message}`
 }
 
-function commandAction({ name, args, rest }: ParsedCommand, ctx: ChatContext, config: Config, withImage: boolean): Action {
+function commandAction({ name, args, rest }: ParsedCommand, ctx: ChatContext, config: Config, fromCaption: boolean): Action {
     if (name === 'menu') return { kind: 'menu' }
     if (name === 'help') return { kind: 'help' }
     if (name === 'poll') return { kind: 'poll' }
-    if (name === 'ai') return rest || withImage ? { kind: 'ai', question: rest || DESCRIBE_IMAGE_QUESTION, withImage } : { kind: 'reply', text: AI_USAGE }
+    if (name === 'ai') return rest || fromCaption ? { kind: 'ai', question: rest || DESCRIBE_IMAGE_QUESTION, withImage: fromCaption } : { kind: 'reply', text: AI_USAGE }
     // The group list is the owner's setup data: never post it to a contact or a group.
     if (name === 'groups') return ctx.fromMe && !ctx.isGroup && ctx.selfJids.includes(ctx.chatJid) ? { kind: 'groups' } : { kind: 'ignore' }
+    // Before findExample too: the example takes the split args, which lose the line breaks of the text.
+    if (name === 'schedule') return { kind: 'schedule', input: rest, withMedia: fromCaption }
     // Before findExample: run as an example it would post to the chat the command came from.
     if (name === groupStatusExample.command) return groupStatusAction(args[0], config)
     const example = findExample(name)
@@ -154,16 +158,18 @@ export function decide(
 
     const message = unwrap(event.message)
     const selection = extractSelection(message)
-    // Only /ai reads the caption of a photo: any other caption stays what it always was, a caption.
-    const captionCommand = parseCommand(extractImageCaption(message))
-    const photoAi = captionCommand?.name === 'ai' ? captionCommand : null
-    const command = parseCommand(selection) ?? parseCommand(extractText(message)) ?? photoAi
+    // Only /ai (photo) and /schedule (photo or video) read a caption: any other stays what it always was, a caption.
+    const photoCommand = parseCommand(extractImageCaption(message))
+    const videoCommand = parseCommand(extractVideoCaption(message))
+    const captionCommand =
+        photoCommand?.name === 'ai' || photoCommand?.name === 'schedule' ? photoCommand : videoCommand?.name === 'schedule' ? videoCommand : null
+    const command = parseCommand(selection) ?? parseCommand(extractText(message)) ?? captionCommand
 
     if (!isAllowed(ctx, config)) return command || message?.orderMessage ? { kind: 'denied' } : { kind: 'ignore' }
 
     // A cart the owner sends is a purchase from another business, not one to answer.
     if (message?.orderMessage) return ctx.fromMe ? { kind: 'ignore' } : { kind: 'order', order: message.orderMessage }
-    if (command) return commandAction(command, ctx, config, command === photoAi)
+    if (command) return commandAction(command, ctx, config, command === captionCommand)
 
     // The owner's own taps outside the self-chat are on someone else's message (a bank, a shop): answering them
     // would speak for the owner in that conversation, so they only reach the log.

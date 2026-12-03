@@ -56,6 +56,7 @@ export function HELP_TEXT(examples: readonly Example[]): string {
         ...examples.map((example) => `• /${example.command}: ${example.description}`),
         '• /group-status <group-jid>: posts the repo banner as a status of that group (only groups in ALLOWED_GROUPS)',
         '• /sound-sticker: an animated sticker that plays a short sound when tapped',
+        '• /schedule <when> <text>: WhatsApp sends the text here later (<when>: DD/MM HH:MM, HH:MM or a delay like 2m); as the caption of a photo or video it schedules the media',
         "• /groups: this account's groups and their ids, for ALLOWED_GROUPS (only in your own chat)",
         '• /help: this list'
     ].join('\n')

@@ -11,23 +11,39 @@ export function parseCommand(text: string | null | undefined): ParsedCommand | n
     return { name: head.toLowerCase(), args, rest: trimmed.slice(1 + head.length).trim() }
 }
 
-export function unwrap(message: proto.IMessage | null | undefined): proto.IMessage | null | undefined {
-    let current = message
-    for (;;) {
-        const inner =
-            current?.ephemeralMessage?.message ??
-            current?.viewOnceMessage?.message ??
-            current?.viewOnceMessageV2?.message ??
-            current?.documentWithCaptionMessage?.message ??
-            current?.deviceSentMessage?.message
-        if (!inner) return current
-        current = inner
-    }
+/** The message one wrapper down, if this is a wrapper. */
+function peel(message: proto.IMessage | null | undefined): proto.IMessage | null | undefined {
+    return (
+        message?.ephemeralMessage?.message ??
+        message?.viewOnceMessage?.message ??
+        message?.viewOnceMessageV2?.message ??
+        message?.documentWithCaptionMessage?.message ??
+        message?.deviceSentMessage?.message
+    )
 }
 
-/** The caption of a photo. Only photos: the caption of a video or a document is never read as a command. */
+export function unwrap(message: proto.IMessage | null | undefined): proto.IMessage | null | undefined {
+    let current = message
+    for (let inner = peel(current); inner; inner = peel(current)) current = inner
+    return current
+}
+
+/** Whether a wrapper at any depth, or the photo or video itself, marks the message as view once. */
+export function isViewOnce(message: proto.IMessage | null | undefined): boolean {
+    for (let current = message; current; current = peel(current)) {
+        if (current.viewOnceMessage || current.viewOnceMessageV2 || current.imageMessage?.viewOnce || current.videoMessage?.viewOnce) return true
+    }
+    return false
+}
+
+/** The caption of a photo. The caption of a document is never read as a command. */
 export function extractImageCaption(message: proto.IMessage | null | undefined): string | null {
     return unwrap(message)?.imageMessage?.caption ?? null
+}
+
+/** The caption of a video, which only `/schedule` reads. */
+export function extractVideoCaption(message: proto.IMessage | null | undefined): string | null {
+    return unwrap(message)?.videoMessage?.caption ?? null
 }
 
 export function extractText(message: proto.IMessage | null | undefined): string | null {

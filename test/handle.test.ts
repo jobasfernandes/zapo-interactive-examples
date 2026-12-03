@@ -34,6 +34,24 @@ function event(message: proto.IMessage, id = 'MSG', timestampSeconds = 2_000_000
 const text = (value: string): proto.IMessage => ({ conversation: value })
 
 describe('decide', () => {
+    it('hands /schedule everything after the name, line breaks kept', () => {
+        expect(decide(event(text('/schedule 2m linha 1\nlinha 2')), owner, config, new Set())).toEqual({ kind: 'schedule', input: '2m linha 1\nlinha 2', withMedia: false })
+        expect(decide(event(text('/schedule')), allowed, config, new Set())).toEqual({ kind: 'schedule', input: '', withMedia: false })
+        expect(decide(event(text('/schedule 2m oi')), stranger, config, new Set())).toEqual({ kind: 'denied' })
+        expect(HELP_TEXT(EXAMPLES)).toContain('• /schedule <when> <text>:')
+    })
+
+    it('schedules the photo or video that carries /schedule as its caption', () => {
+        const photo = event({ imageMessage: { caption: '/schedule 2m olha\nisso' } })
+        const video = event({ videoMessage: { caption: '/Schedule 18:30' } })
+
+        expect(decide(photo, allowed, config, new Set())).toEqual({ kind: 'schedule', input: '2m olha\nisso', withMedia: true })
+        expect(decide(video, owner, config, new Set())).toEqual({ kind: 'schedule', input: '18:30', withMedia: true })
+        expect(decide(photo, stranger, config, new Set())).toEqual({ kind: 'denied' })
+        expect(decide(event({ videoMessage: { caption: '/ai o que é isso?' } }), owner, config, new Set())).toEqual({ kind: 'ignore' })
+        expect(decide(event({ documentMessage: { caption: '/schedule 2m' } }), owner, config, new Set())).toEqual({ kind: 'ignore' })
+    })
+
     it('opens the menu for the owner', () => {
         expect(decide(event(text('/menu')), owner, config, new Set())).toEqual({ kind: 'menu' })
     })

@@ -2,8 +2,9 @@
  * The test bot: `npm start`, pair with the QR on first run, then send `/menu`, `/poll`
  * or `/help` from an allowed chat. Every example is sent back to the chat the command
  * came from; a vote on a `/poll` runs its example the same way, and `/ai <question>` is
- * answered by Meta AI. See README.md for the
- * access rules.
+ * answered by Meta AI.
+ * `/schedule <when> <text>` schedules a message in the chat, or the photo or video it captions.
+ * See README.md for the access rules.
  */
 import type { WaIncomingAddonEvent, WaIncomingMessageEvent, WaSendMessageOptions } from 'zapo-js'
 
@@ -11,11 +12,13 @@ import { groupStatusExample } from '../examples/group-status.js'
 import { EXAMPLES } from '../examples/index.js'
 import { buildMenu, buildPollMenu, HELP_TEXT } from '../examples/menu.js'
 import { replyToOrder } from '../examples/order.js'
+import { runSchedule } from '../examples/schedule.js'
 import type { ExampleContext, SendContent } from '../examples/types.js'
 import { connectAndWait, createRuntime, ownJids } from '../lib/client.js'
 import { loadConfig } from '../lib/config.js'
 import { createLogger, formatResponse } from '../lib/log.js'
 import { readIncomingImage } from '../lib/incoming-image.js'
+import { readIncomingMedia } from '../lib/scheduled-media.js'
 import { createMetaAi, forgetBotSession } from '../lib/meta-ai.js'
 import { answerWithAi } from './ai-reply.js'
 import { chatContext, decide, decideVote, groupStatusFailureReply, isStale, responseReply } from './handle.js'
@@ -95,6 +98,12 @@ async function handle(event: WaIncomingMessageEvent, startedAtSeconds: number): 
             return action.echo ? reply(ctx.chatJid, responseReply(action.name, action.paramsJson), event) : undefined
         case 'reply':
             return reply(ctx.chatJid, action.text)
+        case 'schedule': {
+            const loadMedia = action.withMedia ? () => readIncomingMedia(event) : undefined
+            const result = await runSchedule(exampleContext, action.input, new Date(), loadMedia)
+            if (result.id) sentByBot.add(result.id)
+            return reply(ctx.chatJid, result.reply)
+        }
         case 'group-status': {
             // The status lands in another chat, so the one that asked always gets an answer.
             try {

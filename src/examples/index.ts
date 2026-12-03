@@ -6,6 +6,7 @@ import { formExample } from './form.js'
 import { groupStatusExample } from './group-status.js'
 import { chargeExample, pixExample } from './pix.js'
 import { productExample } from './product.js'
+import { scheduleExample } from './schedule.js'
 import { soundStickerExample } from './sound-sticker.js'
 import type { Example } from './types.js'
 import { webviewExample } from './webview.js'
@@ -25,10 +26,10 @@ export const EXAMPLES: readonly Example[] = [
 ]
 
 /**
- * Every command the send CLI runs. The group status and the sound sticker stay out of the menu: the
- * list is at WhatsApp's 10-row cap, and in the bot the group status command names the group it posts to.
+ * Every command the send CLI runs. The group status, the sound sticker and the scheduled message stay out
+ * of the menu: the list is at WhatsApp's 10-row cap, and the group status and the schedule need arguments.
  */
-export const COMMANDS: readonly Example[] = [...EXAMPLES, groupStatusExample, soundStickerExample]
+export const COMMANDS: readonly Example[] = [...EXAMPLES, groupStatusExample, soundStickerExample, scheduleExample]
 
 export function findExample(command: string): Example | undefined {
     return COMMANDS.find((example) => example.command === command.toLowerCase())
