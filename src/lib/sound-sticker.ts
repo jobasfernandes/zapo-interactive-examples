@@ -1,9 +1,5 @@
 import { createHash } from 'node:crypto'
 
-import type { WaClient } from 'zapo-js'
-
-import type { MessageClientInternals, StanzaNode } from './native-flow-name.js'
-
 /**
  * A sound sticker is an animated WebP plus an Opus clip sent in one message. The WebP does not
  * carry the sound: it carries the SHA-256 of it in its EXIF, which is how the receiving client
@@ -64,36 +60,4 @@ export function withSoundExif(webp: Uint8Array, audio: Uint8Array): Buffer {
     const head = Buffer.from(TIFF_HEAD)
     head.writeUInt32LE(json.length, TIFF_COUNT_AT)
     return writeRiff([...chunks.filter((chunk) => chunk.id !== 'EXIF'), { id: 'EXIF', payload: Buffer.concat([head, json]) }])
-}
-
-/**
- * zapo only names the media type of the envelopes it knows (`unwrapMessage`), and `audioStickerMessage`
- * is not one of them, so the `<enc>` goes out with no `mediatype`. The type of the `message` is already `media`.
- */
-export function rewriteStickerMediatype(node: StanzaNode): StanzaNode {
-    if (node.tag === 'enc') return { ...node, attrs: { ...node.attrs, mediatype: 'sticker' } }
-    if (!Array.isArray(node.content)) return node
-    return { ...node, content: (node.content as StanzaNode[]).map(rewriteStickerMediatype) }
-}
-
-/**
- * Patches the client's outgoing query once. A message id stays armed until the function that arming
- * returns is called: zapo sends the same node again when an attempt fails (up to 3 times), and every
- * attempt needs the fix. Only a `message` stanza with an armed id is rewritten.
- */
-export function installSoundStickerStanza(client: WaClient): (messageId: string) => () => void {
-    // `deps` is private in zapo's typings; it is the only seam to the outgoing stanza (same as native-flow-name.ts).
-    const messageClient = (client as unknown as { deps: { messageClient: MessageClientInternals } }).deps.messageClient
-    const armed = new Set<string>()
-    const query = messageClient.query.bind(messageClient)
-    messageClient.query = (node, timeoutMs) => {
-        if (node.tag !== 'message' || !armed.has(node.attrs.id)) return query(node, timeoutMs)
-        return query(rewriteStickerMediatype(node), timeoutMs)
-    }
-    return (messageId) => {
-        armed.add(messageId)
-        return () => {
-            armed.delete(messageId)
-        }
-    }
 }

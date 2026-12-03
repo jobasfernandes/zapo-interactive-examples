@@ -50,14 +50,14 @@ export const soundStickerExample: Example = {
     description: 'an animated sticker that plays a short sound when tapped',
     requiresCatalog: false,
     async send(ctx) {
-        const { client, armSoundSticker } = ctx.runtime
+        const { client, armMediatype } = ctx.runtime
         const sound = readFileSync(SOUND)
         // A fresh upload every time: a reused media reference is dropped silently (docs/gotchas.md #3).
         const sticker = await uploadSticker(client, withSoundExif(readFileSync(STICKER), sound))
         const audio = await uploadAudio(client, sound, SOUND_MIMETYPE)
         // zapo leaves the media type of this envelope empty; the stanza is fixed on its way out.
         const id = newMessageId()
-        const disarm = armSoundSticker(id)
+        const disarm = armMediatype(id, 'sticker')
         try {
             const result = await client.message.send(ctx.chatJid, buildSoundSticker(sticker, audio), { id })
             ctx.log(`SENT sound-sticker id=${result.id}${result.ack?.error ? ` ackError=${result.ack.error}` : ''}`)

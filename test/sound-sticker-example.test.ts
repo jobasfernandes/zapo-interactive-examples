@@ -28,10 +28,10 @@ function fakeContext() {
     }))
     const send = vi.fn(async (_to: string, _content: unknown, _options?: { id: string }) => ({ id: 'SENT1' }))
     const disarm = vi.fn()
-    const armSoundSticker = vi.fn(() => disarm)
-    const runtime = { client: { message: { upload, send } }, armSoundSticker } as unknown as Runtime
+    const armMediatype = vi.fn(() => disarm)
+    const runtime = { client: { message: { upload, send } }, armMediatype } as unknown as Runtime
     const ctx: ExampleContext = { runtime, config: parseConfig({}), chatJid: CHAT, log: () => undefined }
-    return { ctx, upload, send, armSoundSticker, disarm }
+    return { ctx, upload, send, armMediatype, disarm }
 }
 
 function stickerOf(content: unknown): proto.Message.IStickerMessage | null | undefined {
@@ -81,14 +81,14 @@ describe('soundStickerExample', () => {
     })
 
     it('arms the stanza rewrite before it sends, with the id it sends with, and returns the sent id', async () => {
-        const { ctx, send, armSoundSticker } = fakeContext()
+        const { ctx, send, armMediatype } = fakeContext()
 
         const ids = await soundStickerExample.send(ctx, [])
 
         const sentWith = send.mock.calls[0][2]?.id
         expect(sentWith).toMatch(/^3EB0[0-9A-F]{18}$/)
-        expect(armSoundSticker).toHaveBeenCalledWith(sentWith)
-        expect(armSoundSticker.mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[0])
+        expect(armMediatype).toHaveBeenCalledWith(sentWith, 'sticker')
+        expect(armMediatype.mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[0])
         expect(ids).toEqual(['SENT1'])
     })
 
